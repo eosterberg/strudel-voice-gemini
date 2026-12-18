@@ -1,10 +1,8 @@
 import { STRUDEL_SYSTEM_PROMPT } from './prompt';
 
-const MODEL = 'gemini-helium';
-const ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
-
 export interface UpdateRequest {
   apiKey: string;
+  model: string;
   currentCode: string;
   textInstruction?: string;
   audioBase64?: string;
@@ -19,6 +17,7 @@ function stripCodeFences(raw: string): string {
 }
 
 export async function generateStrudelUpdate(req: UpdateRequest): Promise<string> {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${req.model}:generateContent`;
   const parts: Array<Record<string, unknown>> = [];
 
   if (req.errorContext) {
@@ -47,7 +46,15 @@ export async function generateStrudelUpdate(req: UpdateRequest): Promise<string>
     }
   }
 
-  const res = await fetch(ENDPOINT, {
+  const generationConfig: Record<string, unknown> = {
+    temperature: 0.4,
+  };
+
+  if (req.model === 'gemini-helium' || req.model === 'gemini-4-hydrogen') {
+    generationConfig.thinkingConfig = { thinkingLevel: 'MEDIUM' };
+  }
+
+  const res = await fetch(endpoint, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -58,12 +65,7 @@ export async function generateStrudelUpdate(req: UpdateRequest): Promise<string>
         parts: [{ text: STRUDEL_SYSTEM_PROMPT }],
       },
       contents: [{ role: 'user', parts }],
-      generationConfig: {
-        temperature: 0.4,
-        thinkingConfig: {
-          thinkingLevel: 'MEDIUM',
-        },
-      },
+      generationConfig,
     }),
   });
 

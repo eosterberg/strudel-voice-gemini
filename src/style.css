@@ -6,6 +6,7 @@
   --muted: #939bb0;
   --accent: #4ade80;
   --danger: #f87171;
+  --blue: #60a5fa;
   --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
@@ -22,7 +23,7 @@ body {
 }
 
 .app {
-  max-width: 900px;
+  max-width: 920px;
   margin: 0 auto;
   padding: 2rem 1.25rem;
   display: flex;
@@ -38,6 +39,13 @@ body {
   gap: 1rem;
 }
 
+.header-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+}
+
 h1 {
   margin: 0;
   font-size: 1.5rem;
@@ -49,13 +57,13 @@ h1 {
   font-size: 0.9rem;
 }
 
-.api-key-box {
+.control-group {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
 }
 
-.api-key-box label {
+.control-group label {
   font-size: 0.75rem;
   color: var(--muted);
   text-transform: uppercase;
@@ -63,7 +71,8 @@ h1 {
 }
 
 input[type='password'],
-input[type='text'] {
+input[type='text'],
+select {
   background: var(--panel);
   border: 1px solid var(--border);
   color: var(--text);
@@ -72,8 +81,8 @@ input[type='text'] {
   font-size: 0.9rem;
 }
 
-.api-key-box input {
-  width: 260px;
+#api-key {
+  width: 240px;
 }
 
 .controls {
@@ -114,6 +123,12 @@ input[type='text'] {
   background: var(--danger);
   color: #1c0b0b;
   border-color: var(--danger);
+}
+
+.btn.handsfree-on {
+  background: var(--blue);
+  color: #071321;
+  border-color: var(--blue);
 }
 
 .btn.small {
