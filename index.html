@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Strudel Voice + Gemini Helium</title>
+  </head>
+  <body>
+    <main class="app">
+      <header class="header">
+        <div>
+          <h1>Strudel Voice</h1>
+          <p class="subtitle">Speak to live-code house &amp; techno with Gemini Helium</p>
+        </div>
+        <div class="api-key-box">
+          <label for="api-key">AI Studio API Key</label>
+          <input id="api-key" type="password" placeholder="AIza..." autocomplete="off" />
+        </div>
+      </header>
+
+      <section class="controls">
+        <button id="play-btn" class="btn primary">Play</button>
+        <button id="stop-btn" class="btn">Stop</button>
+        <button id="record-btn" class="btn record">Record Voice</button>
+        <span id="status" class="status">Ready</span>
+      </section>
+
+      <section class="prompt-row">
+        <input
+          id="text-prompt"
+          type="text"
+          placeholder="Or type an edit, e.g. &quot;drop the kick and add an acid bassline in F minor&quot;"
+        />
+        <button id="send-btn" class="btn">Update</button>
+      </section>
+
+      <section class="editor-section">
+        <div class="editor-header">
+          <label for="code-editor">Live Strudel Pattern</label>
+          <button id="apply-btn" class="btn small">Apply Manually</button>
+        </div>
+        <textarea id="code-editor" spellcheck="false"></textarea>
+      </section>
+
+      <section class="log-section">
+        <div class="log-header">Activity</div>
+        <pre id="log" class="log"></pre>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
