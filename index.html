@@ -22,6 +22,14 @@
             </select>
           </div>
           <div class="control-group">
+            <label for="thinking-select">Reasoning</label>
+            <select id="thinking-select">
+              <option value="LOW">Low</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="HIGH">High</option>
+            </select>
+          </div>
+          <div class="control-group">
             <label for="api-key">AI Studio API Key</label>
             <input id="api-key" type="password" placeholder="AIza..." autocomplete="off" />
           </div>
@@ -47,10 +55,21 @@
 
       <section class="editor-section">
         <div class="editor-header">
-          <label for="code-editor">Live Strudel Pattern</label>
-          <button id="apply-btn" class="btn small">Apply Manually</button>
+          <div class="editor-title-group">
+            <label for="code-editor">Live Strudel Pattern</label>
+            <div class="view-toggle" role="group" aria-label="Editor view mode">
+              <button id="view-sliders-btn" class="toggle-btn active" type="button">Sliders</button>
+              <button id="view-code-btn" class="toggle-btn" type="button">Edit Code</button>
+            </div>
+          </div>
+          <div class="editor-actions">
+            <select id="preset-select" class="preset-select" aria-label="Load preset pattern"></select>
+            <button id="reset-btn" class="btn small" type="button" title="Reset to selected preset">Reset</button>
+            <button id="apply-btn" class="btn small" type="button">Apply Manually</button>
+          </div>
         </div>
-        <textarea id="code-editor" spellcheck="false"></textarea>
+        <div id="code-sliders" class="code-sliders" role="region" aria-label="Interactive Strudel code with inline sliders"></div>
+        <textarea id="code-editor" spellcheck="false" hidden></textarea>
       </section>
 
       <section class="log-section">

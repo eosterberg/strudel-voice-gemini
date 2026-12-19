@@ -1,16 +1,23 @@
 import './style.css';
 import { initStrudel, evaluate, hush, samples, getAudioContext } from '@strudel/web';
-import { STARTER_PATTERN } from './prompt';
-import { generateStrudelUpdate } from './gemini';
+import { generateStrudelUpdate, type ThinkingLevel } from './gemini';
+import { PRESETS, DEFAULT_PRESET_ID, getPresetById } from './presets';
+import { renderInlineControls } from './controls';
 
 const apiKeyInput = document.getElementById('api-key') as HTMLInputElement;
 const modelSelect = document.getElementById('model-select') as HTMLSelectElement;
+const thinkingSelect = document.getElementById('thinking-select') as HTMLSelectElement;
 const playBtn = document.getElementById('play-btn') as HTMLButtonElement;
 const stopBtn = document.getElementById('stop-btn') as HTMLButtonElement;
 const recordBtn = document.getElementById('record-btn') as HTMLButtonElement;
 const handsFreeBtn = document.getElementById('handsfree-btn') as HTMLButtonElement;
 const sendBtn = document.getElementById('send-btn') as HTMLButtonElement;
 const applyBtn = document.getElementById('apply-btn') as HTMLButtonElement;
+const resetBtn = document.getElementById('reset-btn') as HTMLButtonElement;
+const presetSelect = document.getElementById('preset-select') as HTMLSelectElement;
+const viewSlidersBtn = document.getElementById('view-sliders-btn') as HTMLButtonElement;
+const viewCodeBtn = document.getElementById('view-code-btn') as HTMLButtonElement;
+const codeSlidersEl = document.getElementById('code-sliders') as HTMLDivElement;
 const textPromptInput = document.getElementById('text-prompt') as HTMLInputElement;
 const codeEditor = document.getElementById('code-editor') as HTMLTextAreaElement;
 const statusEl = document.getElementById('status') as HTMLSpanElement;
@@ -18,6 +25,9 @@ const logEl = document.getElementById('log') as HTMLPreElement;
 
 const API_KEY_STORAGE = 'strudel_voice_gemini_key';
 const MODEL_STORAGE = 'strudel_voice_gemini_model';
+const THINKING_STORAGE = 'strudel_voice_gemini_thinking';
+const CODE_STORAGE = 'strudel_voice_pattern';
+const PRESET_STORAGE = 'strudel_voice_preset';
 const MAX_RETRIES = 2;
 
 // Hands-free VAD settings
@@ -26,9 +36,12 @@ const VAD_SILENCE_MS = 1300;
 const VAD_MIN_CLIP_MS = 500;
 
 let strudelInitialized = false;
+let isPlaying = false;
 let mediaRecorder: MediaRecorder | null = null;
 let audioChunks: BlobPart[] = [];
 let isBusy = false;
+let sliderEvalTimer: number | null = null;
+let activeView: 'sliders' | 'code' = 'sliders';
 
 // Hands-free state
 let handsFreeEnabled = false;
@@ -42,16 +55,157 @@ let vadSpeaking = false;
 let vadLastVoiceMs = 0;
 let vadStartMs = 0;
 
-codeEditor.value = STARTER_PATTERN;
+// Populate presets dropdown
+for (const preset of PRESETS) {
+  const opt = document.createElement('option');
+  opt.value = preset.id;
+  opt.textContent = preset.name;
+  presetSelect.appendChild(opt);
+}
+
+const savedPresetId = localStorage.getItem(PRESET_STORAGE) ?? DEFAULT_PRESET_ID;
+presetSelect.value = getPresetById(savedPresetId).id;
+
+const savedCode = localStorage.getItem(CODE_STORAGE);
+codeEditor.value = savedCode !== null ? savedCode : getPresetById(presetSelect.value).code;
+
 apiKeyInput.value = localStorage.getItem(API_KEY_STORAGE) ?? '';
 modelSelect.value = localStorage.getItem(MODEL_STORAGE) ?? 'gemini-helium';
+
+const savedThinking = localStorage.getItem(THINKING_STORAGE);
+thinkingSelect.value =
+  savedThinking === 'LOW' || savedThinking === 'MEDIUM' || savedThinking === 'HIGH'
+    ? savedThinking
+    : 'MEDIUM';
+
+function syncThinkingSelectState() {
+  const supportsThinking =
+    modelSelect.value === 'gemini-helium' || modelSelect.value === 'gemini-4-hydrogen';
+  thinkingSelect.disabled = !supportsThinking;
+  thinkingSelect.title = supportsThinking
+    ? 'Controls Gemini reasoning effort (lower is faster)'
+    : 'Not used by this model';
+}
+syncThinkingSelectState();
+
+function persistCode(code: string) {
+  localStorage.setItem(CODE_STORAGE, code);
+}
+
+function scheduleLiveEval(code: string, immediate: boolean) {
+  if (!isPlaying) return;
+  if (sliderEvalTimer !== null) {
+    window.clearTimeout(sliderEvalTimer);
+    sliderEvalTimer = null;
+  }
+
+  const run = async () => {
+    try {
+      await playCode(code);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setStatus('Eval error');
+      log(`Slider eval error: ${msg}`);
+    }
+  };
+
+  if (immediate) {
+    void run();
+  } else {
+    sliderEvalTimer = window.setTimeout(() => {
+      sliderEvalTimer = null;
+      void run();
+    }, 50);
+  }
+}
+
+function renderSlidersView() {
+  renderInlineControls(codeSlidersEl, codeEditor.value, {
+    onChange: (newCode, commit) => {
+      codeEditor.value = newCode;
+      persistCode(newCode);
+      scheduleLiveEval(newCode, commit);
+    },
+  });
+}
+
+function setCode(code: string) {
+  if (sliderEvalTimer !== null) {
+    window.clearTimeout(sliderEvalTimer);
+    sliderEvalTimer = null;
+  }
+  codeEditor.value = code;
+  persistCode(code);
+  renderSlidersView();
+}
+
+function setViewMode(mode: 'sliders' | 'code') {
+  activeView = mode;
+  const showSliders = mode === 'sliders';
+  codeSlidersEl.hidden = !showSliders;
+  codeEditor.hidden = showSliders;
+  viewSlidersBtn.classList.toggle('active', showSliders);
+  viewCodeBtn.classList.toggle('active', !showSliders);
+  if (showSliders) {
+    renderSlidersView();
+  }
+}
+
+renderSlidersView();
 
 apiKeyInput.addEventListener('input', () => {
   localStorage.setItem(API_KEY_STORAGE, apiKeyInput.value.trim());
 });
 modelSelect.addEventListener('change', () => {
   localStorage.setItem(MODEL_STORAGE, modelSelect.value);
+  syncThinkingSelectState();
   log(`Switched model to ${modelSelect.value}`);
+});
+thinkingSelect.addEventListener('change', () => {
+  localStorage.setItem(THINKING_STORAGE, thinkingSelect.value);
+  log(`Reasoning effort set to ${thinkingSelect.value.toLowerCase()}.`);
+});
+codeEditor.addEventListener('input', () => {
+  persistCode(codeEditor.value);
+});
+viewSlidersBtn.addEventListener('click', () => setViewMode('sliders'));
+viewCodeBtn.addEventListener('click', () => setViewMode('code'));
+presetSelect.addEventListener('change', () => {
+  const preset = getPresetById(presetSelect.value);
+  localStorage.setItem(PRESET_STORAGE, preset.id);
+  setCode(preset.code);
+  log(`Loaded preset: ${preset.name}`);
+  if (isPlaying) {
+    if (!preset.code.trim()) {
+      hush();
+      isPlaying = false;
+      setStatus('Stopped');
+    } else {
+      void playCode(preset.code).catch((err) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        setStatus('Eval error');
+        log(`Error: ${msg}`);
+      });
+    }
+  }
+});
+resetBtn.addEventListener('click', () => {
+  const preset = getPresetById(presetSelect.value);
+  setCode(preset.code);
+  log(`Reset pattern to ${preset.name}.`);
+  if (isPlaying) {
+    if (!preset.code.trim()) {
+      hush();
+      isPlaying = false;
+      setStatus('Stopped');
+    } else {
+      void playCode(preset.code).catch((err) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        setStatus('Eval error');
+        log(`Error: ${msg}`);
+      });
+    }
+  }
 });
 
 function setStatus(msg: string) {
@@ -91,6 +245,7 @@ async function playCode(code: string) {
   await ensureStrudel();
   await ensureAudioUnlocked();
   await evaluate(code);
+  isPlaying = true;
   setStatus('Playing');
 }
 
@@ -123,6 +278,7 @@ async function runUpdateWithRetry(params: {
   sendBtn.disabled = true;
 
   const model = modelSelect.value;
+  const thinkingLevel = thinkingSelect.value as ThinkingLevel;
   const previousWorkingCode = codeEditor.value;
   let candidateCode = previousWorkingCode;
   let lastError: string | undefined;
@@ -131,24 +287,35 @@ async function runUpdateWithRetry(params: {
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
       setStatus(
         attempt === 0
-          ? `Asking ${model}...`
+          ? `Asking ${model} (${thinkingLevel.toLowerCase()})...`
           : `Auto-fixing syntax (${attempt}/${MAX_RETRIES})...`
       );
 
+      const t0 = performance.now();
       candidateCode = await generateStrudelUpdate({
         apiKey,
         model,
+        thinkingLevel,
         currentCode: candidateCode,
         textInstruction: attempt === 0 ? params.textInstruction : undefined,
         audioBase64: attempt === 0 ? params.audioBase64 : undefined,
         audioMimeType: attempt === 0 ? params.audioMimeType : undefined,
         errorContext: attempt > 0 ? lastError : undefined,
       });
+      const elapsedSec = ((performance.now() - t0) / 1000).toFixed(2);
 
       try {
         await playCode(candidateCode);
-        codeEditor.value = candidateCode;
-        log(attempt === 0 ? `Updated via ${model}.` : `Fixed after ${attempt} retry.`);
+        setCode(candidateCode);
+        const reasoningLabel =
+          model === 'gemini-helium' || model === 'gemini-4-hydrogen'
+            ? ` [${thinkingLevel.toLowerCase()}]`
+            : '';
+        log(
+          attempt === 0
+            ? `Updated via ${model}${reasoningLabel} in ${elapsedSec}s.`
+            : `Fixed after ${attempt} retry (${elapsedSec}s).`
+        );
         lastError = undefined;
         break;
       } catch (evalErr) {
@@ -297,6 +464,7 @@ playBtn.addEventListener('click', async () => {
 stopBtn.addEventListener('click', () => {
   if (strudelInitialized) {
     hush();
+    isPlaying = false;
     setStatus('Stopped');
     log('Stopped.');
   }
@@ -304,6 +472,10 @@ stopBtn.addEventListener('click', () => {
 
 applyBtn.addEventListener('click', async () => {
   try {
+    persistCode(codeEditor.value);
+    if (activeView === 'code') {
+      renderSlidersView();
+    }
     await playCode(codeEditor.value);
     log('Applied manual edit.');
   } catch (err) {

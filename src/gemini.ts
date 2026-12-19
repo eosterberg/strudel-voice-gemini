@@ -1,8 +1,11 @@
 import { STRUDEL_SYSTEM_PROMPT } from './prompt';
 
+export type ThinkingLevel = 'LOW' | 'MEDIUM' | 'HIGH';
+
 export interface UpdateRequest {
   apiKey: string;
   model: string;
+  thinkingLevel: ThinkingLevel;
   currentCode: string;
   textInstruction?: string;
   audioBase64?: string;
@@ -51,7 +54,7 @@ export async function generateStrudelUpdate(req: UpdateRequest): Promise<string>
   };
 
   if (req.model === 'gemini-helium' || req.model === 'gemini-4-hydrogen') {
-    generationConfig.thinkingConfig = { thinkingLevel: 'MEDIUM' };
+    generationConfig.thinkingConfig = { thinkingLevel: req.thinkingLevel };
   }
 
   const res = await fetch(endpoint, {
